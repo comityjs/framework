@@ -35,6 +35,44 @@ export type PaymentIncompleteResolution =
     };
 
 /**
+ * A merchant-configured expiry of an UNPAID order (ADR-037 §5, rule C-11, as amended by the pending-expiry reformulation).
+ *
+ * This is NOT an incomplete-resolution mechanism and NOT a terminal guarantee. It never appears in
+ * `PaymentIncompleteResolution`, and it never establishes that an attempt is resolved, that an order has become `failed`,
+ * that no financial effect can occur, or any time bound for reconciliation. Only an authoritative observation resolves an
+ * attempt (ADR-037 §6).
+ *
+ * It declares only what the provider does with the configured value: the adapter sends `configuredSeconds` on every
+ * applicable order creation; the provider starts the timer at creation; the value cannot change afterwards; it applies only
+ * while the order is unpaid and `pending`; a payment already `processing` is not expired by it and may complete later; the
+ * provider's transition is asynchronous. There is deliberately NO field for a maximum delay or a terminal deadline, and a
+ * declaration that carries one is rejected. A provider that documents a terminal expiry deadline declares
+ * `incompleteResolution: { kind: "expiry" }` instead, never both.
+ *
+ * `configuredSeconds` is a merchant-set MINIMUM within the provider's documented accepted range. The range is a provider
+ * fact checked by the adapter that sends the value; it is not part of this declaration.
+ */
+export interface PaymentPendingExpiry {
+  /** The value the adapter sends on every applicable creation, in seconds: a finite integer greater than zero. */
+  readonly configuredSeconds: number;
+
+  /** The provider starts the timer at order creation. */
+  readonly startsAt: "order_creation";
+
+  /** The value cannot change after the order is created. */
+  readonly immutable: true;
+
+  /** Applies only while the order is unpaid and in the provider's `pending` state. */
+  readonly appliesTo: "unpaid_pending";
+
+  /** A payment already in the provider's `processing` state is not expired and may complete later. */
+  readonly processing: "not_expired";
+
+  /** The provider's transition after the period is asynchronous and has no guaranteed maximum delay. */
+  readonly transition: "asynchronous";
+}
+
+/**
  * Static, data-only description of what a payment adapter supports (ADR-037 §5).
  *
  * Payment capabilities (`asynchronousInitiation`, `customerActions`, `incompleteResolution`), operation capabilities
@@ -94,6 +132,13 @@ export interface PaymentCapabilities {
 
   /** How an incomplete payment is authoritatively resolved (rule C-11). */
   readonly incompleteResolution: PaymentIncompleteResolution;
+
+  /**
+   * A configured expiry of an unpaid order, independent of `incompleteResolution`. Absent means the provider does not
+   * declare it. It satisfies the declaration requirement of rule C-11 for an asynchronous initiation, but it is never an
+   * incomplete-resolution mechanism and never authorizes Capture in production (see {@link PaymentPendingExpiry}).
+   */
+  readonly pendingExpiry?: PaymentPendingExpiry;
 
   /** Provider idempotency retention in seconds (ADR-030 §4). Must be greater than zero (rule C-8). */
   readonly idempotencyRetentionSeconds: number;

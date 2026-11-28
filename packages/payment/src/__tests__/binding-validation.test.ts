@@ -205,6 +205,100 @@ describe("C-11: incompleteResolution", () => {
   });
 });
 
+describe("C-11: pendingExpiry (independent of incompleteResolution)", () => {
+  const PENDING = {
+    configuredSeconds: 1_800,
+    startsAt: "order_creation",
+    immutable: true,
+    appliesTo: "unpaid_pending",
+    processing: "not_expired",
+    transition: "asynchronous",
+  } as const;
+  const noResolution = (pendingExpiry?: unknown): PaymentCapabilities =>
+    withCaps({
+      incompleteResolution: false,
+      ...(pendingExpiry === undefined ? {} : { pendingExpiry: pendingExpiry as never }),
+    });
+
+  it("satisfies the declaration requirement of an asynchronous initiation on its own", () => {
+    expect(rulesOf(bindingFor(noResolution(PENDING)))).toEqual([]);
+  });
+
+  it("is optional: absence declares nothing, and an asynchronous initiation without either is rejected", () => {
+    expect(rulesOf(bindingFor(noResolution()))).toEqual(["C-11"]);
+    expect("pendingExpiry" in asyncCapabilities).toBe(false);
+    expect(rulesOf(bindingFor(asyncCapabilities))).toEqual([]);
+  });
+
+  it("is not an incomplete-resolution mechanism: incompleteResolution stays false and is not read as resolved", () => {
+    const caps = noResolution(PENDING);
+
+    expect(caps.incompleteResolution).toBe(false);
+    expect(rulesOf(bindingFor(caps))).toEqual([]);
+    expect(
+      rulesOf(bindingFor(withCaps({ incompleteResolution: { kind: "pending_expiry" } as never })))
+    ).toEqual(["C-11"]);
+  });
+
+  it("does not change the cancel or expiry behaviour of a binding that declares them", () => {
+    expect(rulesOf(bindingFor(withCaps({ pendingExpiry: PENDING })))).toEqual([]);
+    expect(
+      rulesOf(bindingFor(withCaps({ incompleteResolution: { kind: "expiry", maxSeconds: 60 } })))
+    ).toEqual([]);
+  });
+
+  for (const configuredSeconds of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "60"]) {
+    it(`rejects configuredSeconds ${String(configuredSeconds)}`, () => {
+      expect(rulesOf(bindingFor(noResolution({ ...PENDING, configuredSeconds })))).toEqual([
+        "C-11",
+      ]);
+    });
+  }
+
+  for (const [field, value] of [
+    ["startsAt", "payment_start"],
+    ["immutable", false],
+    ["appliesTo", "any_state"],
+    ["processing", "expired"],
+    ["transition", "synchronous"],
+  ] as const) {
+    it(`rejects ${field} ${String(value)}`, () => {
+      expect(rulesOf(bindingFor(noResolution({ ...PENDING, [field]: value })))).toEqual(["C-11"]);
+    });
+  }
+
+  for (const extra of ["maxSeconds", "maxDelaySeconds", "deadline", "terminalAt"]) {
+    it(`rejects an unrecognized member that could state a deadline (${extra})`, () => {
+      expect(rulesOf(bindingFor(noResolution({ ...PENDING, [extra]: 60 })))).toEqual(["C-11"]);
+    });
+  }
+
+  it("rejects a non-object shape, including false", () => {
+    for (const bad of [false, true, 30, "yes", null, []]) {
+      expect(rulesOf(bindingFor(noResolution(bad)))).toEqual(["C-11"]);
+    }
+  });
+
+  it("cannot coexist with a documented terminal expiry", () => {
+    const caps = withCaps({
+      incompleteResolution: { kind: "expiry", maxSeconds: 3_600 },
+      pendingExpiry: PENDING,
+    });
+
+    expect(rulesOf(bindingFor(caps))).toEqual(["C-11"]);
+  });
+
+  it("is checked on a synchronous initiation too", () => {
+    expect(
+      rulesOf(
+        bindingFor(
+          withCaps({ pendingExpiry: { ...PENDING, immutable: false } as never }, syncCapabilities)
+        )
+      )
+    ).toEqual(["C-11"]);
+  });
+});
+
 describe("validator behaviour", () => {
   it("returns invalid_configuration listing every violated rule", () => {
     const caps = withCaps({
