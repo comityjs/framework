@@ -13,6 +13,7 @@ export type {
 export type {
   PaymentCapabilities,
   PaymentIncompleteResolution,
+  PaymentPendingExpiry,
   PaymentProviderBinding,
 } from "./contracts/payment-capabilities.js";
 export type {

@@ -1,7 +1,10 @@
 import type { Result } from "@comity/primitives/result";
 import { failure, success } from "@comity/primitives/result";
 
-import type { PaymentProviderBinding } from "../contracts/payment-capabilities.js";
+import type {
+  PaymentPendingExpiry,
+  PaymentProviderBinding,
+} from "../contracts/payment-capabilities.js";
 import { PaymentError } from "../errors/payment.js";
 
 /** Rule identifiers of the static binding rules (ADR-037 §5). C-10 is an adapter conformance rule and is deliberately absent. */
@@ -100,8 +103,12 @@ export function getPaymentBindingViolations(
   }
 
   const resolution = c.incompleteResolution;
-  if (c.asynchronousInitiation && resolution === false) {
-    violate("C-11", "asynchronousInitiation requires incompleteResolution to declare a mechanism");
+  const pending = c.pendingExpiry as unknown;
+  if (c.asynchronousInitiation && resolution === false && pending === undefined) {
+    violate(
+      "C-11",
+      "asynchronousInitiation requires incompleteResolution to declare a mechanism or pendingExpiry to be declared"
+    );
   }
   if (resolution !== false) {
     if (resolution.kind === "cancel") {
@@ -120,7 +127,81 @@ export function getPaymentBindingViolations(
     }
   }
 
+  if (pending !== undefined) {
+    violatePendingExpiry(pending, resolution, violate);
+  }
+
   return violations;
+}
+
+const PENDING_EXPIRY_KEYS: ReadonlyArray<string> = [
+  "configuredSeconds",
+  "startsAt",
+  "immutable",
+  "appliesTo",
+  "processing",
+  "transition",
+];
+
+/**
+ * Checks a `pendingExpiry` declaration (rule C-11). It is never an incomplete-resolution mechanism: it is validated for its
+ * own invariants and may not coexist with a documented terminal `expiry`. Unknown members, including any maximum delay or
+ * deadline, are rejected, never ignored.
+ *
+ * @param pending - The declared value (untrusted shape).
+ * @param resolution - The binding's `incompleteResolution`.
+ * @param violate - Records a C-11 violation.
+ */
+function violatePendingExpiry(
+  pending: unknown,
+  resolution: PaymentProviderBinding["capabilities"]["incompleteResolution"],
+  violate: (rule: "C-11", message: string) => void
+): void {
+  if (typeof pending !== "object" || pending === null || Array.isArray(pending)) {
+    violate("C-11", "pendingExpiry is not a recognized declaration");
+
+    return;
+  }
+
+  const p = pending as { readonly [K in keyof PaymentPendingExpiry]?: unknown };
+
+  for (const key of Object.keys(p)) {
+    if (!PENDING_EXPIRY_KEYS.includes(key)) {
+      violate(
+        "C-11",
+        `pendingExpiry declares an unrecognized member "${key}"; a maximum delay or terminal deadline cannot be declared`
+      );
+    }
+  }
+
+  if (!(
+    typeof p.configuredSeconds === "number" &&
+    Number.isInteger(p.configuredSeconds) &&
+    p.configuredSeconds > 0
+  )) {
+    violate("C-11", "pendingExpiry.configuredSeconds must be a finite integer greater than zero");
+  }
+  if (p.startsAt !== "order_creation") {
+    violate("C-11", 'pendingExpiry.startsAt must be "order_creation"');
+  }
+  if (p.immutable !== true) {
+    violate("C-11", "pendingExpiry.immutable must be true");
+  }
+  if (p.appliesTo !== "unpaid_pending") {
+    violate("C-11", 'pendingExpiry.appliesTo must be "unpaid_pending"');
+  }
+  if (p.processing !== "not_expired") {
+    violate("C-11", 'pendingExpiry.processing must be "not_expired"');
+  }
+  if (p.transition !== "asynchronous") {
+    violate("C-11", 'pendingExpiry.transition must be "asynchronous"');
+  }
+  if (resolution !== false && resolution.kind === "expiry") {
+    violate(
+      "C-11",
+      'pendingExpiry cannot be declared with incompleteResolution kind "expiry": a provider with a documented terminal expiry deadline declares that deadline, not a pending expiry'
+    );
+  }
 }
 
 /**
