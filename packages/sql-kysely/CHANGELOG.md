@@ -1,5 +1,12 @@
 # @comity/sql-kysely
 
+## 1.0.0
+
+### Patch Changes
+
+- Updated dependencies [f8e5327]
+  - @comity/sql@0.10.0
+
 ## 0.9.4
 
 ### Patch Changes

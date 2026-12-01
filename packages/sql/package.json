@@ -1,6 +1,6 @@
 {
   "name": "@comity/sql",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "description": "SQL adapter module for Comity framework.",
   "type": "module",
   "private": false,

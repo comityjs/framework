@@ -1,6 +1,6 @@
 {
   "name": "@comity/sql-kysely",
-  "version": "0.9.4",
+  "version": "1.0.0",
   "description": "Kysely ORM adapter for @comity/sql contracts",
   "type": "module",
   "private": false,
