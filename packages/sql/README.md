@@ -18,6 +18,7 @@ This package:
 - ✅ defines atomic batch execution contract
 - ✅ defines typed SQL result and operation result contracts
 - ✅ exposes module-level error types via the `error` subpath
+- ✅ maps `SqlError` and thrown values to `RepositoryError` for repository adapters (`error` subpath)
 - ✅ offers `observers` subpath for lifecycle observability
 
 This package does NOT:
@@ -36,6 +37,7 @@ This package does NOT:
 - `SqlResult`, `SqlOperationResult` — typed result contracts
 - `SqlBatchResult` — atomic batch result, positionally aligned with input statements
 - Error types (`@comity/sql/errors`)
+- `mapSqlError`, `mapThrown`, `RepositoryErrorContext` (`@comity/sql/errors`) — map SQL failures and thrown values to the shared `RepositoryError`; the adapter supplies the repository and operation names and decides what counts as invalid data
 - Observers — SQL lifecycle observability (`@comity/sql/observers`)
 
 No exhaustive reference; see docs for constraints.
