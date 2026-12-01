@@ -7,6 +7,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # npm trusted publishing: pnpm exchanges the job's OIDC identity for a short-lived npm token. No npm secret is used.
+  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -58,5 +60,3 @@ jobs:
           publish: pnpm run release
           github-token: ${{ secrets.GITHUB_TOKEN }}
           createGithubReleases: true
-        env:
-          NPM_TOKEN: ${{ secrets.COMITY_NPM_TOKEN }}

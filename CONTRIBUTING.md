@@ -160,6 +160,15 @@ because it tags every untagged package **without** consulting the registry.
 Run `pnpm build` before `pnpm release` (the workflow does). Already-published packages
 are skipped, so their `dist/` comes from that build rather than from `prepublishOnly`.
 
+### Authentication
+
+Publishing uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/): the
+release job has `id-token: write`, and `pnpm publish` exchanges the job's GitHub OIDC identity
+for a short-lived npm token for each package, attaching provenance. The workflow holds no npm
+token. Each published package must list this repository (`comityjs/framework`) and the
+workflow file `release.yml`, with no environment, as its trusted publisher in the package's npm
+settings; a package without that configuration fails to publish with an authentication error.
+
 ### Why this replaced `changeset publish`
 
 `changeset publish` publishes up to 10 packages concurrently. Every `pnpm publish` runs
